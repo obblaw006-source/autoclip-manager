@@ -355,9 +355,9 @@ def quality_check(
     frame_s = float(1 / fps)
 
     def tc(frame: int) -> str:
-        t = frame * frame_s
-        return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}" if t >= 3600 else \
-            f"{int(t // 60):02d}:{t % 60:05.2f}"
+        cs = round(frame * frame_s * 100)  # arrondi une seule fois (jamais « 09:60.00 »)
+        h, m, sec = cs // 360000, cs % 360000 // 6000, cs % 6000 / 100
+        return f"{h}:{m:02d}:{sec:05.2f}" if h else f"{m:02d}:{sec:05.2f}"
 
     # Position RÉELLE de chaque clip, reconstruite à partir du nombre d'images mesuré dans chaque fichier
     starts = [s.start_frame for s in segments]
