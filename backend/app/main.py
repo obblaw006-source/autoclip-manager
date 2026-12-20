@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from app import heartbeat
-from app.api import clips, folders, youtube
+from app.api import clips, folders, manage, youtube
 from app.config import get_settings
 from app.db import engine
 
@@ -18,6 +18,7 @@ app = FastAPI(title="AutoClip Manager API")
 app.include_router(folders.router)
 app.include_router(clips.router)
 app.include_router(youtube.router)
+app.include_router(manage.router)
 
 
 def _check(fn) -> dict:

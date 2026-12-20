@@ -3,3 +3,5 @@
 *.png binary
 *.jpg binary
 *.mp4 binary
+# Les scripts Windows doivent garder les fins de ligne Windows
+*.bat text eol=crlf
