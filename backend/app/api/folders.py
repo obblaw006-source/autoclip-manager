@@ -23,7 +23,7 @@ def media_url(rel: str | None) -> str | None:
 def clip_out(c: Clip) -> ClipOut:
     return ClipOut(
         id=c.id, folder_id=c.folder_id, position=c.position, name=c.name, description=c.description,
-        hashtags=c.hashtags or "", interest=c.interest,
+        hashtags=c.hashtags or "",
         origin_folder_id=c.origin_folder_id, origin_index=c.origin_index, start_ms=c.start_ms, end_ms=c.end_ms,
         duration_ms=c.duration_ms, frames=c.frames, size_bytes=c.size_bytes, width=c.width, height=c.height,
         publish_status=c.publish_status, video_url=media_url(c.file_path), thumb_url=media_url(c.thumb_path),
@@ -208,12 +208,11 @@ def preview_plan(folder_id: int, body: ProcessSettings):
     else:
         segs, relaxed = plan_segments(total, info.fps, body.clip_seconds, body.mode), False
     ms = lambda fr: round(fr * 1000 / info.fps)  # noqa: E731
-    kept = min(body.clip_count, len(segs)) if (estimate and body.clip_count) else len(segs)
     return {
         "estimate": estimate,
         "total_segments": len(segs),
         "min_relaxed": relaxed,
-        "count": kept,
+        "count": len(segs),
         "output_size": ff.output_size(info, body.format, body.resolution),
         "segments": [{"index": s.index, "start_ms": ms(s.start_frame), "end_ms": ms(s.end_frame)} for s in segs],
     }

@@ -9,7 +9,6 @@ class ProcessSettings(BaseModel):
     mode: Literal["smart", "exact", "balanced"] = "smart"
     clip_seconds: float = Field(90, ge=5, le=90)          # durée maximale
     min_seconds: float = Field(74, ge=1, le=90)           # durée minimale (mode smart)
-    clip_count: int | None = Field(None, ge=1, le=1000)   # garder seulement les N meilleurs passages
     format: Literal["original", "9:16", "1:1"] = "9:16"
     fit: Literal["crop", "blur"] = "blur"
     resolution: int | None = None
@@ -53,7 +52,6 @@ class ClipOut(BaseModel):
     name: str
     description: str
     hashtags: str
-    interest: float | None
     origin_folder_id: int | None
     origin_index: int
     start_ms: int

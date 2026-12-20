@@ -7,8 +7,8 @@
 2. Un calcul (programmation dynamique) choisit la suite de coupures qui donne la
    meilleure note totale tout en respectant min ≤ durée ≤ max pour CHAQUE clip,
    et en couvrant 100 % de la vidéo.
-3. Facultatif : on note l'intérêt de chaque clip (volume, parole, rythme des
-   scènes) pour ne garder que les N meilleurs, dans l'ordre chronologique.
+3. RÈGLE ABSOLUE : on ne choisit que les POINTS DE COUPE. Aucun passage n'est
+   jamais retiré ni sélectionné : les clips se suivent de 00:00 à la dernière image.
 
 Tout est calculé en nombre d'images entiers, comme le découpage classique.
 """
@@ -16,7 +16,6 @@ from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from fractions import Fraction
 from math import ceil, floor
-from statistics import mean, pstdev
 
 from app.video.analysis import Analysis
 from app.video.plan import Segment, verify_plan
@@ -31,7 +30,6 @@ class SmartPlan:
     segments: list[Segment]
     cut_quality: list[str]       # pour chaque coupure : "silence", "scène", "silence+scène", "parole"
     min_relaxed: bool            # True si la vidéo est trop courte pour respecter le minimum partout
-    interest: list[float]        # note d'intérêt de chaque segment (0..100)
 
 
 def _cut_candidates(a: Analysis, fps: Fraction, total_frames: int) -> dict[int, tuple[float, str]]:
@@ -71,32 +69,6 @@ def _cut_candidates(a: Analysis, fps: Fraction, total_frames: int) -> dict[int, 
     return cands
 
 
-def _interest(a: Analysis, segs: list[Segment], fps: Fraction) -> list[float]:
-    """Note d'intérêt 0..100 : volume moyen, part de parole, rythme des scènes."""
-    if not segs:
-        return []
-
-    def stats(s: Segment) -> tuple[float, float, float]:
-        t0, t1 = float(s.start_frame / fps), float(s.end_frame / fps)
-        secs = a.loudness_db[int(t0):max(int(t0) + 1, int(t1))]
-        loud = mean(secs) if secs else -90.0
-        silent = sum(max(0.0, min(e, t1) - max(b, t0)) for b, e in a.silences)
-        speech = 1 - silent / max(t1 - t0, 0.001)
-        scenes = sum(1 for t, _ in a.scenes if t0 <= t < t1) / max((t1 - t0) / 60, 0.01)
-        return loud, speech, scenes
-
-    raw = [stats(s) for s in segs]
-
-    def z(values: list[float]) -> list[float]:
-        m, sd = mean(values), pstdev(values)
-        return [(v - m) / sd if sd > 1e-9 else 0.0 for v in values]
-
-    zl, zs, zc = (z([r[i] for r in raw]) for i in range(3))
-    combined = [0.5 * l + 0.3 * s + 0.2 * min(c, 2.0) for l, s, c in zip(zl, zs, zc)]
-    lo, hi = min(combined), max(combined)
-    return [round(50.0 if hi - lo < 1e-9 else 100 * (c - lo) / (hi - lo), 1) for c in combined]
-
-
 def plan_smart(a: Analysis, total_frames: int, fps: Fraction, min_s: float, max_s: float) -> SmartPlan:
     if not (1 <= min_s <= max_s <= 90):
         raise ValueError("Durées invalides : il faut 1 ≤ minimum ≤ maximum ≤ 90 secondes.")
@@ -105,9 +77,17 @@ def plan_smart(a: Analysis, total_frames: int, fps: Fraction, min_s: float, max_
 
     if total_frames <= hi:  # tient en un seul clip
         segs = [Segment(1, 0, total_frames)]
-        return SmartPlan(segs, [], total_frames < lo, _interest(a, segs, fps))
+        return SmartPlan(segs, [], total_frames < lo)
 
     cands = _cut_candidates(a, fps, total_frames)
+    # Garantie : si un découpage où TOUS les clips font min..max existe, ses coupures à parts égales
+    # sont toujours proposées (la grille seule peut le rater à quelques images près).
+    k = ceil(total_frames / hi)
+    if k * lo <= total_frames:
+        for i in range(1, k):
+            f = (i * total_frames) // k
+            if f not in cands:
+                cands[f] = (SCORE_PLAIN - 0.5, "régulier")
     positions = [0] + sorted(cands) + [total_frames]
     score = {0: 0.0, total_frames: 0.0, **{f: s for f, (s, _) in cands.items()}}
 
@@ -146,12 +126,4 @@ def plan_smart(a: Analysis, total_frames: int, fps: Fraction, min_s: float, max_
     segs = [Segment(i + 1, path[i], path[i + 1]) for i in range(len(path) - 1)]
     verify_plan(segs, total_frames, hi)
     quality = [cands[p][1] if p in cands else "régulier" for p in path[1:-1]]
-    return SmartPlan(segs, quality, relaxed, _interest(a, segs, fps))
-
-
-def select_best(plan: SmartPlan, count: int) -> list[Segment]:
-    """Les `count` segments les plus intéressants, remis dans l'ordre chronologique."""
-    if count >= len(plan.segments):
-        return list(plan.segments)
-    ranked = sorted(range(len(plan.segments)), key=lambda i: (-plan.interest[i], i))[:count]
-    return [plan.segments[i] for i in sorted(ranked)]
+    return SmartPlan(segs, quality, relaxed)

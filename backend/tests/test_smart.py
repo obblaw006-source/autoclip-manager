@@ -6,7 +6,7 @@ import pytest
 
 from app.video.analysis import Analysis, analyze
 from app.video.plan import total_frames_for
-from app.video.smart import plan_smart, select_best
+from app.video.smart import plan_smart
 
 FPS = Fraction(25)
 
@@ -70,21 +70,36 @@ def test_video_courte_minimum_assoupli(duration, expected):
     assert p.min_relaxed == (not feasible)
 
 
-def test_meilleurs_passages_ordre_chronologique():
-    a = speech_like(900)
-    # passage très fort entre 400 et 500 s, silence total entre 100 et 300 s
-    a.loudness_db = [-20.0] * 900
-    for t in range(400, 500):
-        a.loudness_db[t] = -5.0
-    a.silences += [(100.0, 300.0)]
-    p = plan_smart(a, total_frames_for(900, FPS), FPS, 74, 90)
-    best = select_best(p, 3)
-    assert len(best) == 3
-    assert [s.index for s in best] == sorted(s.index for s in best)  # chronologique
-    top = p.segments[max(range(len(p.segments)), key=lambda i: p.interest[i])]
-    assert top in best and 400 <= float(top.start_frame / FPS) + 45 <= 500
-    quiet = [s for s in p.segments if float(s.end_frame / FPS) <= 300 and float(s.start_frame / FPS) >= 100]
-    assert not set(quiet) & set(best)
+@pytest.mark.parametrize("minutes", [10, 30, 60, 120])
+@pytest.mark.parametrize("fps", [Fraction(25), Fraction(30000, 1001), Fraction(60)])
+def test_video_complete_de_10_a_120_minutes(minutes, fps):
+    """Règle absolue : 100 % de la vidéo, clips successifs de 74 à 90 s, de 00:00 à la dernière image,
+    y compris quand les pauses tombent mal (parole continue)."""
+    for a in (speech_like(minutes * 60), Analysis(duration_s=minutes * 60)):
+        total = total_frames_for(minutes * 60, fps)
+        p = plan_smart(a, total, fps, 74, 90)
+        segs = p.segments
+        assert not p.min_relaxed
+        assert segs[0].start_frame == 0                                   # commence à 00:00
+        assert all(x.end_frame == y.start_frame for x, y in zip(segs, segs[1:]))  # bout à bout
+        assert segs[-1].end_frame == total                                # va jusqu'à la toute fin
+        assert sum(s.frames for s in segs) == total                       # 100 %, aucun doublon
+        durations = [float(s.frames / fps) for s in segs]
+        assert all(74 - 1e-9 <= d <= 90 + 1e-9 for d in durations), (min(durations), max(durations))
+        assert [s.index for s in segs] == list(range(1, len(segs) + 1))  # CLIP 1, 2, 3…
+        assert minutes * 60 / 90 <= len(segs) <= minutes * 60 / 74 + 1
+
+
+@pytest.mark.parametrize("seconds", list(range(370, 1000, 7)) + [3599, 3601, 7199, 7201])
+def test_toujours_faisable_au_dela_de_6_min_10(seconds):
+    """À partir de 370 s, il existe toujours un découpage où TOUS les clips font 74 à 90 s
+    (le dernier n'est jamais trop court : les précédents sont ajustés)."""
+    fps = Fraction(25)
+    total = total_frames_for(seconds, fps)
+    p = plan_smart(Analysis(duration_s=seconds), total, fps, 74, 90)
+    assert not p.min_relaxed
+    assert sum(s.frames for s in p.segments) == total
+    assert all(74 <= float(s.frames / fps) <= 90 for s in p.segments)
 
 
 def test_analyse_reelle_ffmpeg(tmp_path):

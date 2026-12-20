@@ -103,7 +103,7 @@ def test_parametres_invalides(client):
 
 def test_decoupage_intelligent_complet(client, tmp_path):
     """Vidéo de 5 min 30 avec une pause toutes les 10 s : clips de 74 à 90 s coupés dans les pauses,
-    en 1080x1920, nommés CLIP 1…N ; puis sélection des 2 meilleurs passages."""
+    en 1080x1920, nommés CLIP 1…N, couvrant 100 % de la vidéo (aucune sélection de passages)."""
     src = tmp_path / "long.mp4"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=25:d=330",
                     "-f", "lavfi", "-i", "sine=f=300:d=330,volume='if(lt(mod(t\\,10)\\,9.2)\\,1\\,0)':eval=frame",
@@ -126,13 +126,14 @@ def test_decoupage_intelligent_complet(client, tmp_path):
     for c in d["clips"][1:]:  # chaque coupure tombe dans une pause (t mod 10 ∈ [9.2, 10])
         assert 9.2 <= (c["start_ms"] / 1000) % 10 <= 10.0, c["start_ms"]
     assert d["qc_report"]["analysis"]["cuts"] == {"silence": 3}
-    assert all(c["interest"] is not None for c in d["clips"])
-
-    # Seulement les 2 meilleurs passages
-    r = client.post(f"/api/folders/{fid}/process", json={"clip_count": 2})
-    d = client.get(f"/api/folders/{fid}").json()
-    assert d["status"] == "ready", d["error"]
-    assert [c["name"] for c in d["clips"]] == ["CLIP 1", "CLIP 2"]
-    assert d["clips"][0]["start_ms"] < d["clips"][1]["start_ms"]  # ordre chronologique
-    assert any(c["name"] == "Sélection des meilleurs passages" for c in d["qc_report"]["checks"])
+    names = {c["name"]: c for c in d["qc_report"]["checks"]}
+    for check in ("Le premier clip commence à 00:00", "Chaque clip commence exactement à la fin du précédent",
+                  "Aucun trou temporel", "Aucun chevauchement", "Le dernier clip termine à la fin de la vidéo",
+                  "La durée totale des clips couvre toute la vidéo"):
+        assert names[check]["ok"], names[check]
+    assert d["clips"][0]["start_ms"] == 0 and d["clips"][-1]["end_ms"] == 330000
+    assert all(x["end_ms"] == y["start_ms"] for x, y in zip(d["clips"], d["clips"][1:]))
+    # l'ancienne option « meilleurs passages » n'existe plus : elle est ignorée, tout est toujours gardé
+    client.post(f"/api/folders/{fid}/process", json={"clip_count": 2})
+    assert client.get(f"/api/folders/{fid}").json()["clip_count"] == 4
     client.delete(f"/api/folders/{fid}")

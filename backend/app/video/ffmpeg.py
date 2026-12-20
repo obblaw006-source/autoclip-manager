@@ -352,24 +352,50 @@ def quality_check(
     r.add("Ordre chronologique", [f.name for f in files] == expected_names,
           "les fichiers sont numérotés dans l'ordre 001, 002, 003…")
 
+    frame_s = float(1 / fps)
+
+    def tc(frame: int) -> str:
+        t = frame * frame_s
+        return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}" if t >= 3600 else \
+            f"{int(t // 60):02d}:{t % 60:05.2f}"
+
+    # Position RÉELLE de chaque clip, reconstruite à partir du nombre d'images mesuré dans chaque fichier
+    starts = [s.start_frame for s in segments]
+    real_ends = [s.start_frame + p.frames for s, p in zip(segments, probes)]
+
+    r.add("Le premier clip commence à 00:00", bool(segments) and segments[0].start_frame == 0,
+          f"CLIP 1 commence à {tc(segments[0].start_frame) if segments else '?'}")
+
+    joints = list(zip(real_ends[:-1], starts[1:]))
+    gaps = [i + 2 for i, (end, nxt) in enumerate(joints) if nxt > end]
+    overlaps = [i + 2 for i, (end, nxt) in enumerate(joints) if nxt < end]
+    r.add("Chaque clip commence exactement à la fin du précédent", not gaps and not overlaps,
+          f"{len(joints)} raccords vérifiés à l'image près" if not (gaps or overlaps)
+          else f"raccords incorrects aux clips {sorted(gaps + overlaps)[:10]}")
+    r.add("Aucun trou temporel", not gaps,
+          "aucune image de la vidéo n'est oubliée" if not gaps else f"trous avant les clips {gaps[:10]}")
+    r.add("Aucun chevauchement", not overlaps,
+          "aucune image n'est répétée dans deux clips" if not overlaps else f"chevauchements aux clips {overlaps[:10]}")
+
+    last_end = real_ends[-1] if real_ends else 0
+    r.add("Le dernier clip termine à la fin de la vidéo", bool(probes) and last_end == total_frames
+          and probes[-1].frames > 0,
+          f"dernier clip : {tc(starts[-1] if starts else 0)} → {tc(last_end)} ; fin de la vidéo : {tc(total_frames)}")
+
     actual_total = sum(p.frames for p in probes)
-    r.add("Couverture 100 %", actual_total == total_frames,
-          f"{actual_total} images dans les clips / {total_frames} images dans la vidéo")
+    r.add("La durée totale des clips couvre toute la vidéo", actual_total == total_frames,
+          f"{tc(actual_total)} de clips pour {tc(total_frames)} de vidéo "
+          f"({actual_total} / {total_frames} images, 100 %)" if actual_total == total_frames
+          else f"{actual_total} images dans les clips / {total_frames} dans la vidéo")
 
     mismatched = [s.index for s, p in zip(segments, probes) if p.frames != s.frames]
-    r.add("Aucun trou ni doublon", not mismatched and len(probes) == len(segments),
+    r.add("Chaque clip correspond au plan de découpage", not mismatched and len(probes) == len(segments),
           "chaque clip contient exactement les images prévues" if not mismatched
           else f"clips différents du plan : {mismatched[:10]}")
 
-    frame_s = float(1 / fps)
     too_long = [s.index for s, p in zip(segments, probes) if p.frames * frame_s > max_clip_s + 1e-6]
     r.add("Durée maximale respectée", not too_long,
           f"aucun clip ne dépasse {max_clip_s:g} s" if not too_long else f"clips trop longs : {too_long}")
-
-    if probes:
-        last = probes[-1]
-        r.add("Dernier clip créé", last.frames == segments[-1].frames and last.frames > 0,
-              f"dernier clip : {last.frames * frame_s:.2f} s, va jusqu'à la toute fin de la vidéo")
 
     unreadable = [i + 1 for i, p in enumerate(probes) if p.decode_errors]
     r.add("Clips lisibles", not unreadable,

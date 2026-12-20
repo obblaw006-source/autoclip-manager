@@ -1,9 +1,10 @@
 """Traitement d'un projet : analyse → plan → rendu → contrôle qualité → clips en base.
 
 Modes :
-- smart    : découpage intelligent, clips entre min_seconds et clip_seconds, coupés
-             sur les silences et changements de scène. Option clip_count : ne garder
-             que les N passages les plus intéressants (toujours dans l'ordre chronologique).
+- smart    : découpage intégral (100 % de la vidéo, de 00:00 à la toute fin), clips
+             successifs entre min_seconds et clip_seconds. L'analyse des silences et des
+             changements de scène sert UNIQUEMENT à choisir où couper dans cette plage :
+             aucun passage n'est jamais retiré, sauté ou sélectionné.
 - exact    : durée fixe, le dernier clip est plus court.
 - balanced : durées réparties également.
 
@@ -22,13 +23,12 @@ from app.db import Clip, Folder, SessionLocal
 from app.video import ffmpeg as ff
 from app.video.analysis import analyze
 from app.video.plan import frames_to_ms, plan_segments, total_frames_for
-from app.video.smart import plan_smart, select_best
+from app.video.smart import plan_smart
 
 DEFAULT_SETTINGS = {
     "mode": "smart",
     "clip_seconds": 90,
     "min_seconds": 74,
-    "clip_count": None,
     "format": "9:16",
     "fit": "blur",
     "resolution": None,
@@ -89,13 +89,12 @@ def process_folder(folder_id: int) -> None:
         smart = settings["mode"] == "smart"
         warnings: list[str] = []
         analysis_info: dict = {}
-        interest: list[float] = []
 
         if smart:
             min_s = float(settings["min_seconds"])
             a = analyze(source, info.duration_s, info.has_audio, progress.range(0.0, 0.2))
             sp = plan_smart(a, total, info.fps, min_s, max_s)
-            segments, interest = sp.segments, sp.interest
+            segments = sp.segments
             if sp.min_relaxed:
                 warnings.append(f"La vidéo est trop courte pour que tous les clips durent au moins {min_s:g} s : "
                                 "les durées ont été réparties au mieux, sans jamais dépasser le maximum.")
@@ -124,7 +123,7 @@ def process_folder(folder_id: int) -> None:
         )
         files = ff.render_segments(source, info, segments, total, work_dir, opts, progress.range(*render_range))
 
-        # Contrôle qualité sur l'ENSEMBLE du découpage (avant toute sélection) : 85 → 100 %
+        # Contrôle qualité : 85 → 100 %
         probes = []
         qc_progress = progress.range(0.85, 1.0)
         for i, f in enumerate(files):
@@ -145,23 +144,9 @@ def process_folder(folder_id: int) -> None:
                  error="Le contrôle qualité a échoué : aucun clip n'a été enregistré.")
             return
 
-        # Sélection des meilleurs passages (facultatif)
-        count = settings.get("clip_count")
-        if smart and count and count < len(segments):
-            keep = select_best(sp, int(count))
-            report.add("Sélection des meilleurs passages", True,
-                       f"{len(keep)} passages gardés sur {len(segments)} (classés par intérêt : volume, parole, "
-                       "rythme), remis dans l'ordre chronologique")
-        else:
-            keep = list(segments)
-
-        # Renomme les fichiers gardés en clip_001, clip_002… et supprime les autres
-        keep_idx = {s.index for s in keep}
-        for s, f in zip(segments, files):
-            if s.index not in keep_idx:
-                f.unlink()
+        # Tous les clips sont gardés, dans l'ordre de la vidéo
         staged = []
-        for n, s in enumerate(keep, start=1):
+        for n, s in enumerate(segments, start=1):
             src = work_dir / f"clip_{s.index:03d}.mp4"
             dst = work_dir / f"final_{n:03d}.mp4"
             src.rename(dst)
@@ -172,7 +157,6 @@ def process_folder(folder_id: int) -> None:
         shutil.rmtree(thumbs_dir, ignore_errors=True)
         clips_dir.mkdir(parents=True)
         probe_by_index = {s.index: p for s, p in zip(segments, probes)}
-        interest_by_index = {s.index: v for s, v in zip(segments, interest)} if interest else {}
 
         w, h = ff.output_size(info, opts.fmt, opts.resolution)
         with SessionLocal.begin() as db:
@@ -188,7 +172,6 @@ def process_folder(folder_id: int) -> None:
                     name=clip_name(settings["name_pattern"], project_name, n, len(staged)),
                     origin_folder_id=folder_id,
                     origin_index=seg.index,
-                    interest=interest_by_index.get(seg.index),
                     start_ms=frames_to_ms(seg.start_frame, info.fps),
                     end_ms=frames_to_ms(seg.end_frame, info.fps),
                     frames=probe_by_index[seg.index].frames,

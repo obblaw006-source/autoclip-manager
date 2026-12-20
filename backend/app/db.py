@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import (JSON, BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text,
+from sqlalchemy import (JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, Integer, String, Text,
                         UniqueConstraint, create_engine, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
@@ -60,7 +60,6 @@ class Clip(Base):
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text, default="")
     hashtags: Mapped[str] = mapped_column(String(500), default="", server_default="")
-    interest: Mapped[float | None] = mapped_column(Float)  # note d'intérêt 0..100 (découpage intelligent)
 
     # Origine : quel passage de quelle vidéo (reste vrai si le clip est déplacé)
     origin_folder_id: Mapped[int | None] = mapped_column(Integer)
