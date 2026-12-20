@@ -10,9 +10,10 @@ docker info >nul 2>&1
 if not errorlevel 1 goto docker_ok
 
 echo Demarrage de Docker Desktop...
-if exist "%ProgramFiles%\Docker\Docker\Docker Desktop.exe" (
-    start "" "%ProgramFiles%\Docker\Docker\Docker Desktop.exe"
-) else (
+REM Docker peut etre installe pour tous les utilisateurs ou pour toi seul :
+REM on le lance via le menu Demarrer, quel que soit son dossier.
+powershell -NoProfile -Command "$a = Get-StartApps | Where-Object { $_.Name -like 'Docker Desktop*' } | Select-Object -First 1; if ($a) { Start-Process ('shell:AppsFolder\' + $a.AppID); exit 0 } else { exit 1 }"
+if errorlevel 1 (
     echo.
     echo Docker Desktop est introuvable. Installe-le depuis :
     echo https://www.docker.com/products/docker-desktop/
