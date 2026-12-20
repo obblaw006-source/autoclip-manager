@@ -2,23 +2,27 @@ import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import {
   CalendarDays,
+  Clapperboard,
   Folders,
   LayoutDashboard,
   ListOrdered,
+  LogOut,
   Menu,
-  PlusCircle,
   Scissors,
   Settings,
+  UploadCloud,
   UserCircle2,
   X,
 } from "lucide-react";
+import { api } from "../api";
 
 const NAV = [
   { to: "/", label: "Tableau de bord", icon: LayoutDashboard, end: true },
-  { to: "/nouveau", label: "Nouveau projet", icon: PlusCircle },
+  { to: "/nouveau", label: "Importer une vidéo", icon: UploadCloud },
   { to: "/dossiers", label: "Mes dossiers", icon: Folders },
-  { to: "/file", label: "File d'attente", icon: ListOrdered },
+  { to: "/clips", label: "Mes clips", icon: Clapperboard },
   { to: "/calendrier", label: "Calendrier", icon: CalendarDays },
+  { to: "/publications", label: "Publications", icon: ListOrdered },
   { to: "/tiktok", label: "Compte TikTok", icon: UserCircle2 },
   { to: "/parametres", label: "Paramètres", icon: Settings },
 ];
@@ -72,7 +76,20 @@ export default function Layout() {
           ))}
         </nav>
 
-        <div className="px-5 py-4 text-xs text-ink-500">Fuseau : Europe/Brussels</div>
+        <div className="flex items-center justify-between px-5 py-4 text-xs text-ink-500">
+          <span>Fuseau : Europe/Brussels</span>
+          <button
+            title="Se déconnecter"
+            aria-label="Se déconnecter"
+            className="hover:text-ink-100"
+            onClick={async () => {
+              await api.logout();
+              window.location.reload();
+            }}
+          >
+            <LogOut className="size-4" />
+          </button>
+        </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

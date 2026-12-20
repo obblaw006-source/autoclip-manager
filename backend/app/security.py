@@ -8,6 +8,7 @@
 import base64
 import hashlib
 import hmac
+import os
 import secrets
 import time
 from functools import lru_cache
@@ -29,8 +30,16 @@ def secret_key() -> str:
     path = Path(s.storage_dir) / ".secret_key"
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
-        path.write_text(secrets.token_urlsafe(48))
-        path.chmod(0o600)
+        # Création atomique : si plusieurs services démarrent ensemble, un seul fichier gagne
+        tmp = path.with_name(f".secret_key.{secrets.token_hex(4)}")
+        tmp.write_text(secrets.token_urlsafe(48))
+        tmp.chmod(0o600)
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            pass
+        finally:
+            tmp.unlink()
     return path.read_text().strip()
 
 

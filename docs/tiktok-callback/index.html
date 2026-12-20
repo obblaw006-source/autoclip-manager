@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AutoClip — retour TikTok</title>
+<style>body{font-family:system-ui,sans-serif;background:#0b0b0f;color:#ececf3;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:32rem;padding:2rem;text-align:center}a{color:#c4b0ff}</style>
+</head>
+<body>
+<main>
+  <h1>Retour vers AutoClip…</h1>
+  <p id="msg">Redirection vers ton application AutoClip (sur ton PC).</p>
+</main>
+<script>
+  // Page relais : TikTok exige une adresse https. Cette page transmet simplement le code
+  // d'autorisation à AutoClip qui tourne sur TON PC (http://localhost:5180).
+  // Le code est inutilisable sans le secret de ton application, qui reste sur ton PC.
+  var port = localStorage.getItem("autoclip-port") || "5180";
+  var target = "http://localhost:" + port + "/api/tiktok/callback" + window.location.search;
+  var msg = document.getElementById("msg"), link = document.createElement("a");
+  link.href = target;
+  link.textContent = "clique ici";
+  msg.textContent = "Si rien ne se passe, ";
+  msg.appendChild(link);
+  msg.appendChild(document.createTextNode(" (AutoClip doit être lancé sur ce PC)."));
+  window.location.replace(target);
+</script>
+</body>
+</html>

@@ -1,30 +1,40 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 
 import "./index.css";
+import AuthGate from "./components/AuthGate";
 import Layout from "./components/Layout";
+import Calendar from "./pages/Calendar";
+import Clips from "./pages/Clips";
 import Dashboard from "./pages/Dashboard";
 import FolderView from "./pages/FolderView";
 import Folders from "./pages/Folders";
 import NewProject from "./pages/NewProject";
-import Upcoming from "./pages/Upcoming";
+import Publications from "./pages/Publications";
+import SettingsPage from "./pages/SettingsPage";
+import TikTok from "./pages/TikTok";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BrowserRouter>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<Dashboard />} />
-          <Route path="nouveau" element={<NewProject />} />
-          <Route path="dossiers" element={<Folders />} />
-          <Route path="dossiers/:id" element={<FolderView />} />
-          <Route path="file" element={<Upcoming title="File d'attente" step={6} />} />
-          <Route path="calendrier" element={<Upcoming title="Calendrier" step={6} />} />
-          <Route path="tiktok" element={<Upcoming title="Compte TikTok" step={5} />} />
-          <Route path="parametres" element={<Upcoming title="Paramètres" step={4} />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <AuthGate>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="nouveau" element={<NewProject />} />
+            <Route path="dossiers" element={<Folders />} />
+            <Route path="dossiers/:id" element={<FolderView />} />
+            <Route path="clips" element={<Clips />} />
+            <Route path="calendrier" element={<Calendar />} />
+            <Route path="publications" element={<Publications />} />
+            <Route path="file" element={<Navigate to="/publications" replace />} />
+            <Route path="tiktok" element={<TikTok />} />
+            <Route path="parametres" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthGate>
   </StrictMode>,
 );

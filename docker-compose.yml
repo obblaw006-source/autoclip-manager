@@ -44,24 +44,38 @@ services:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
 
-  # Tâches longues en arrière-plan (découpage FFmpeg, envois TikTok)
+  # Découpage des vidéos en arrière-plan (FFmpeg), un à la fois
   worker:
     build: ./backend
     restart: unless-stopped
     env_file: .env
-    command: ["dramatiq", "app.worker", "--processes", "1", "--threads", "2", "--queues", "default", "video"]
+    command: ["dramatiq", "app.worker", "--processes", "1", "--threads", "1", "--queues", "video"]
     volumes:
       - storage:/data/storage
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
 
-  # Planificateur : vérifie toutes les 30 s s'il y a des publications à lancer
+  # Envois vers TikTok : service séparé, jamais bloqué par un long découpage
+  publisher:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    command: ["dramatiq", "app.worker", "--processes", "1", "--threads", "2", "--queues", "default"]
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  # Planificateur : toutes les 15 s, lance les publications dont l'heure est arrivée
   scheduler:
     build: ./backend
     restart: unless-stopped
     env_file: .env
     command: ["python", "-m", "app.scheduler"]
+    volumes:
+      - storage:/data/storage
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }

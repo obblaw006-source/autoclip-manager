@@ -63,43 +63,82 @@ export default function SettingsForm({
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="space-y-6">
         <div>
-          <Label hint="Maximum 90 secondes. Le dernier clip peut être plus court.">Durée des clips</Label>
-          <div className="flex flex-wrap items-center gap-2">
-            {DURATIONS.map((d) => (
-              <Chip key={d} active={settings.clip_seconds === d} onClick={() => set({ clip_seconds: d })}>
-                {d} s
-              </Chip>
-            ))}
-            <Chip active={custom} onClick={() => !custom && set({ clip_seconds: 75 })}>
-              Personnalisée
-            </Chip>
-            {custom && (
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={5}
-                  max={90}
-                  value={settings.clip_seconds}
-                  onChange={(e) => set({ clip_seconds: Math.min(90, Math.max(5, Number(e.target.value) || 5)) })}
-                  className={`${inputCls} w-24`}
-                />
-                <span className="text-sm text-ink-500">secondes</span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <Label hint="« Équilibré » garde le même nombre de clips mais répartit la durée également.">Répartition</Label>
+          <Label hint="Toute la vidéo est toujours découpée, de 00:00 jusqu'à la dernière seconde : aucun passage n'est retiré.">
+            Découpage
+          </Label>
           <div className="flex flex-wrap gap-2">
-            <Chip active={settings.mode === "exact"} onClick={() => set({ mode: "exact" })}>
+            <Chip active={settings.mode === "smart"} onClick={() => set({ mode: "smart", clip_seconds: 90, min_seconds: 74 })}>
+              Intégral 1:14 → 1:30 (recommandé)
+            </Chip>
+            <Chip active={settings.mode === "exact"} onClick={() => set({ mode: "exact", clip_seconds: Math.min(settings.clip_seconds, 90) })}>
               Durée fixe
             </Chip>
             <Chip active={settings.mode === "balanced"} onClick={() => set({ mode: "balanced" })}>
-              Équilibré
+              Durées égales
             </Chip>
           </div>
+          <p className="mt-2 text-xs text-ink-500">
+            {settings.mode === "smart"
+              ? "Clips successifs de durée variable entre le minimum et le maximum. Les coupures sont placées de préférence dans les pauses (fin de phrase) ou aux changements de scène — elles ne suppriment jamais rien."
+              : settings.mode === "exact"
+                ? "Tous les clips ont la même durée ; le dernier peut être plus court."
+                : "Même nombre de clips qu'en durée fixe, mais durée répartie également."}
+          </p>
         </div>
+
+        {settings.mode === "smart" ? (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label hint="1:14 = 74 secondes">Durée minimale (secondes)</Label>
+              <input
+                type="number"
+                min={5}
+                max={settings.clip_seconds}
+                value={settings.min_seconds}
+                onChange={(e) => set({ min_seconds: Math.min(settings.clip_seconds, Math.max(5, Number(e.target.value) || 5)) })}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <Label hint="1:30 = 90 secondes (maximum)">Durée maximale (secondes)</Label>
+              <input
+                type="number"
+                min={settings.min_seconds}
+                max={90}
+                value={settings.clip_seconds}
+                onChange={(e) => set({ clip_seconds: Math.min(90, Math.max(settings.min_seconds, Number(e.target.value) || 90)) })}
+                className={inputCls}
+              />
+            </div>
+          </div>
+        ) : (
+          <div>
+            <Label hint="Maximum 90 secondes.">Durée des clips</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              {DURATIONS.map((d) => (
+                <Chip key={d} active={settings.clip_seconds === d} onClick={() => set({ clip_seconds: d })}>
+                  {d} s
+                </Chip>
+              ))}
+              <Chip active={custom} onClick={() => !custom && set({ clip_seconds: 75 })}>
+                Personnalisée
+              </Chip>
+              {custom && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={5}
+                    max={90}
+                    value={settings.clip_seconds}
+                    onChange={(e) => set({ clip_seconds: Math.min(90, Math.max(5, Number(e.target.value) || 5)) })}
+                    className={`${inputCls} w-24`}
+                  />
+                  <span className="text-sm text-ink-500">secondes</span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         <div>
           <Label>Format vidéo</Label>
@@ -194,7 +233,7 @@ export default function SettingsForm({
         </div>
 
         <div>
-          <Label hint="{projet} = nom du projet · {n} = numéro · {nnn} = numéro sur 3 chiffres · {total} = nombre de clips">
+          <Label hint="CLIP {n} donne CLIP 1, CLIP 2… · {projet} = nom du projet · {nnn} = numéro sur 3 chiffres · {total} = nombre de clips">
             Nom des clips
           </Label>
           <input
@@ -212,10 +251,26 @@ export default function SettingsForm({
         {planError && <p className="mt-2 text-sm text-rose-300">{planError}</p>}
         {plan && (
           <>
-            <div className="mt-2 text-3xl font-extrabold text-volt-300">{plan.count} clips</div>
-            <div className="text-xs text-ink-500">
-              {plan.output_size[0]} × {plan.output_size[1]} px · 100 % de la vidéo
+            <div className="mt-2 text-3xl font-extrabold text-volt-300">
+              {plan.estimate ? "≈ " : ""}
+              {plan.count} clips
             </div>
+            <div className="text-xs text-ink-500">
+              {plan.output_size[0]} × {plan.output_size[1]} px · 100 % de la vidéo, de 00:00 à{" "}
+              {fmtTimecode(plan.segments.at(-1)?.end_ms ?? 0)}
+            </div>
+            {plan.estimate && (
+              <p className="mt-2 text-xs text-ink-500">
+                Estimation : les coupures exactes seront placées dans les pauses lors du découpage (le nombre de clips peut varier de ±1).
+              </p>
+            )}
+            {plan.min_relaxed && (
+              <div className="mt-3 flex gap-2 rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-200">
+                <AlertTriangle className="size-4 shrink-0" />
+                Avec cette durée de vidéo, impossible que tous les clips fassent au moins {settings.min_seconds} s sans dépasser{" "}
+                {settings.clip_seconds} s : les durées sont réparties au mieux (rien n'est coupé). Dès 6 min 10, c'est toujours possible.
+              </div>
+            )}
             {lastShort && (
               <div className="mt-3 flex gap-2 rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-200">
                 <AlertTriangle className="size-4 shrink-0" />

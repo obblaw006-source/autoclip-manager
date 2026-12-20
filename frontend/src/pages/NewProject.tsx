@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { CheckCircle2, FileVideo, Link2, Loader2, Play, Upload } from "lucide-react";
 import type { Folder, Settings } from "../api";
-import { api, fmtBytes, fmtDuration, fpsValue } from "../api";
+import { api, fmtBytes, fmtDuration, fpsValue, withDefaults } from "../api";
 import SettingsForm from "../components/SettingsForm";
 import { Button, Card, Chip, Label, ProgressBar, inputCls } from "../components/ui";
 
@@ -54,7 +54,7 @@ export default function NewProject() {
       setFolder(created);
       const uploaded = await api.uploadSource(created.id, file, setUploadProgress);
       setFolder(uploaded);
-      setSettings(uploaded.settings);
+      setSettings(withDefaults(uploaded.settings));
     } catch (e) {
       setError((e as Error).message);
       setUploadProgress(null);
@@ -80,7 +80,7 @@ export default function NewProject() {
   return (
     <div className="animate-rise mx-auto max-w-5xl space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight">Nouveau projet</h1>
+        <h1 className="text-2xl font-extrabold tracking-tight">Importer une vidéo</h1>
         <p className="mt-1 text-sm text-ink-500">
           Importe une vidéo : elle sera découpée en entier, du début à la fin, dans l'ordre.
         </p>

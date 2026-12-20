@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, CheckCircle2, Clock, Film, Loader2, Pencil, Play, RotateCcw, Trash2, X, XCircle } from "lucide-react";
-import type { Clip, Folder, Settings } from "../api";
-import { api, fmtBytes, fmtDuration, fmtTimecode } from "../api";
+import { AlertTriangle, ArrowLeft, CalendarClock, CheckCircle2, Clock, Download, Film, Loader2, Pause, Play, RotateCcw, Trash2, XCircle } from "lucide-react";
+import type { Folder, Settings } from "../api";
+import { api, fmtDuration, withDefaults } from "../api";
+import { BulkScheduleModal, ClipCard } from "../components/clips";
 import SettingsForm from "../components/SettingsForm";
-import { Button, Card, ProgressBar, StatusBadge, folderLabel, inputCls } from "../components/ui";
+import { Button, Card, ProgressBar, StatusBadge, Toggle, folderLabel } from "../components/ui";
 
 export default function FolderView() {
   const { id } = useParams();
@@ -12,7 +13,7 @@ export default function FolderView() {
   const navigate = useNavigate();
   const [folder, setFolder] = useState<Folder | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [playing, setPlaying] = useState<Clip | null>(null);
+  const [bulk, setBulk] = useState(false);
   const [reprocess, setReprocess] = useState<Settings | null>(null);
 
   const load = useCallback(async () => {
@@ -74,9 +75,17 @@ export default function FolderView() {
             <span className="inline-flex items-center gap-1.5"><Clock className="size-4" /> {fmtDuration(folder.total_duration_ms)}</span>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {folder.clips.length > 0 && (
+            <>
+              <Button onClick={() => setBulk(true)}><CalendarClock className="size-4" /> Planifier les clips</Button>
+              <a href={`/api/folders/${folder.id}/download`} className="inline-flex items-center gap-2 rounded-lg border border-ink-700 bg-ink-850 px-4 py-2.5 text-sm font-semibold hover:border-volt-500">
+                <Download className="size-4" /> ZIP
+              </a>
+            </>
+          )}
           {!busy && folder.source_meta && (
-            <Button variant="ghost" onClick={() => setReprocess(reprocess ? null : folder.settings)}>
+            <Button variant="ghost" onClick={() => setReprocess(reprocess ? null : withDefaults(folder.settings))}>
               <RotateCcw className="size-4" /> Redécouper
             </Button>
           )}
@@ -121,6 +130,25 @@ export default function FolderView() {
         </Card>
       )}
 
+      {folder.clips.length > 0 && (
+        <Card className="p-4">
+          <Toggle
+            checked={folder.publishing_paused}
+            onChange={async (v) => setFolder(await api.updateFolder(folder.id, { publishing_paused: v }))}
+            label={<span className="inline-flex items-center gap-1.5"><Pause className="size-4" /> Mettre en pause les publications de ce dossier</span>}
+            hint="Les clips programmés restent dans le calendrier mais ne partent pas tant que la pause est active."
+          />
+        </Card>
+      )}
+
+      {!!folder.qc_report?.warnings?.length && !busy && (
+        <div className="space-y-1 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+          {folder.qc_report.warnings.map((w) => (
+            <div key={w} className="flex gap-2"><AlertTriangle className="mt-0.5 size-4 shrink-0" /> {w}</div>
+          ))}
+        </div>
+      )}
+
       {folder.qc_report && !busy && (
         <Card>
           <div className="flex items-center justify-between border-b border-ink-800 px-5 py-3.5">
@@ -146,88 +174,12 @@ export default function FolderView() {
       {folder.clips.length > 0 && (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {folder.clips.map((c) => (
-            <ClipCard key={c.id} clip={c} onPlay={() => setPlaying(c)} onRenamed={load} />
+            <ClipCard key={c.id} clip={c} onChanged={load} />
           ))}
         </div>
       )}
 
-      {playing && <PlayerModal clip={playing} onClose={() => setPlaying(null)} />}
-    </div>
-  );
-}
-
-function ClipCard({ clip, onPlay, onRenamed }: { clip: Clip; onPlay: () => void; onRenamed: () => void }) {
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(clip.name);
-  const vertical = clip.height > clip.width;
-
-  async function save() {
-    setEditing(false);
-    if (name.trim() && name !== clip.name) {
-      await api.updateClip(clip.id, { name: name.trim() });
-      onRenamed();
-    }
-  }
-
-  return (
-    <div className="group overflow-hidden rounded-xl border border-ink-800 bg-ink-900 transition-colors hover:border-ink-700">
-      <button onClick={onPlay} className={`relative block w-full overflow-hidden bg-black ${vertical ? "aspect-[9/16]" : clip.width === clip.height ? "aspect-square" : "aspect-video"}`}>
-        {clip.thumb_url && <img src={clip.thumb_url} alt="" className="size-full object-contain transition-transform duration-300 group-hover:scale-[1.03]" />}
-        <span className="absolute inset-0 grid place-items-center bg-black/0 transition-colors group-hover:bg-black/40">
-          <Play className="size-10 fill-white text-white opacity-0 transition-opacity group-hover:opacity-100" />
-        </span>
-        <span className="absolute left-2 top-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-medium">
-          {String(clip.position).padStart(3, "0")}
-        </span>
-        <span className="absolute right-2 top-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px]">
-          {fmtDuration(clip.duration_ms)}
-        </span>
-      </button>
-      <div className="space-y-1 p-3">
-        {editing ? (
-          <input
-            autoFocus
-            className={`${inputCls} py-1.5`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={save}
-            onKeyDown={(e) => e.key === "Enter" && save()}
-          />
-        ) : (
-          <button onClick={() => setEditing(true)} className="flex w-full items-center gap-1.5 text-left text-sm font-semibold">
-            <span className="truncate">{clip.name}</span>
-            <Pencil className="size-3 shrink-0 text-ink-500 opacity-0 group-hover:opacity-100" />
-          </button>
-        )}
-        <div className="font-mono text-[11px] text-ink-500">
-          {fmtTimecode(clip.start_ms)} → {fmtTimecode(clip.end_ms)}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PlayerModal({ clip, onClose }: { clip: Clip; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="animate-rise w-full max-w-3xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="truncate font-semibold">{clip.name}</div>
-            <div className="font-mono text-xs text-ink-500">
-              {fmtTimecode(clip.start_ms)} → {fmtTimecode(clip.end_ms)} · {clip.width}×{clip.height} · {fmtBytes(clip.size_bytes)}
-            </div>
-          </div>
-          <button onClick={onClose} aria-label="Fermer"><X className="size-6 text-ink-300" /></button>
-        </div>
-        <video src={clip.video_url} controls autoPlay className="max-h-[80vh] w-full rounded-lg bg-black" />
-      </div>
+      {bulk && <BulkScheduleModal clips={folder.clips} onClose={() => setBulk(false)} onDone={load} />}
     </div>
   );
 }
