@@ -179,7 +179,7 @@ function ClipCard({ clip, onPlay, onRenamed }: { clip: Clip; onPlay: () => void;
         <span className="absolute left-2 top-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px] font-medium">
           {String(clip.position).padStart(3, "0")}
         </span>
-        <span className="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px]">
+        <span className="absolute right-2 top-2 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[11px]">
           {fmtDuration(clip.duration_ms)}
         </span>
       </button>
