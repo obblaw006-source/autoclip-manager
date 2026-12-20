@@ -5,15 +5,19 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
 from app import heartbeat
+from app.api import clips, folders, youtube
 from app.config import get_settings
+from app.db import engine
 
 settings = get_settings()
-engine = create_engine(settings.database_url, pool_pre_ping=True)
 
 app = FastAPI(title="AutoClip Manager API")
+app.include_router(folders.router)
+app.include_router(clips.router)
+app.include_router(youtube.router)
 
 
 def _check(fn) -> dict:

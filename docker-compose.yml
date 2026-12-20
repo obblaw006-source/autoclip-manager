@@ -35,7 +35,7 @@ services:
     build: ./backend
     restart: unless-stopped
     env_file: .env
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     volumes:
       - storage:/data/storage
     ports:
@@ -49,7 +49,7 @@ services:
     build: ./backend
     restart: unless-stopped
     env_file: .env
-    command: ["dramatiq", "app.worker", "--processes", "1", "--threads", "2"]
+    command: ["dramatiq", "app.worker", "--processes", "1", "--threads", "2", "--queues", "default", "video"]
     volumes:
       - storage:/data/storage
     depends_on:

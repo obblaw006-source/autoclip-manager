@@ -28,3 +28,11 @@ def _heartbeat_loop() -> None:
 
 
 threading.Thread(target=_heartbeat_loop, daemon=True).start()
+
+
+@dramatiq.actor(max_retries=0, time_limit=24 * 3600 * 1000, queue_name="video")
+def process_folder_task(folder_id: int) -> None:
+    """Découpe un projet (peut durer longtemps : n'empêche pas le site de fonctionner)."""
+    from app.processing import process_folder
+
+    process_folder(folder_id)
