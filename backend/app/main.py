@@ -4,21 +4,32 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from sqlalchemy import text
+from starlette.middleware.sessions import SessionMiddleware
 
-from app import heartbeat
-from app.api import clips, folders, manage, youtube
+from app import heartbeat, security
+from app.api import auth, clips, folders, library, manage, publications, tiktok, youtube
 from app.config import get_settings
 from app.db import engine
 
 settings = get_settings()
 
-app = FastAPI(title="AutoClip Manager API")
-app.include_router(folders.router)
-app.include_router(clips.router)
-app.include_router(youtube.router)
-app.include_router(manage.router)
+app = FastAPI(title="AutoClip Manager API", docs_url=None, redoc_url=None, openapi_url=None)
+# Session = cookie signé (HttpOnly, SameSite=Lax), valable 30 jours
+app.add_middleware(SessionMiddleware, secret_key=security.secret_key(), session_cookie="autoclip_session",
+                   max_age=30 * 24 * 3600, same_site="lax",
+                   https_only=settings.public_base_url.startswith("https://"))
+
+protected = [Depends(security.require_auth)]
+app.include_router(auth.router)
+app.include_router(tiktok.router)  # protégé route par route (le retour OAuth est vérifié par `state`)
+app.include_router(folders.router, dependencies=protected)
+app.include_router(library.router, dependencies=protected)  # avant clips : /api/clips/zip etc.
+app.include_router(clips.router, dependencies=protected)
+app.include_router(youtube.router, dependencies=protected)
+app.include_router(manage.router, dependencies=protected)
+app.include_router(publications.router, dependencies=protected)
 
 
 def _check(fn) -> dict:
@@ -71,7 +82,7 @@ def health() -> dict:
     }
 
 
-@app.post("/api/health/worker-test")
+@app.post("/api/health/worker-test", dependencies=protected)
 def worker_test() -> dict:
     """Envoie une vraie tâche au worker et attend qu'il l'exécute."""
     from app.worker import ping

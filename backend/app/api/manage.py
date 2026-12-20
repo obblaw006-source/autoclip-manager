@@ -18,7 +18,7 @@ from app.video import ffmpeg as ff
 router = APIRouter(tags=["gestion"])
 
 # Un clip dans un de ces états ne peut plus être déplacé ni supprimé (étape 6)
-LOCKED = ("scheduled", "publishing", "submitted")
+LOCKED = ("scheduled", "publishing", "processing")  # clips à ne pas supprimer/déplacer
 
 
 def _link_or_copy(src: Path, dst: Path) -> None:

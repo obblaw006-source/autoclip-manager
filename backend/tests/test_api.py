@@ -14,6 +14,7 @@ from tests.test_render import make_video
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("STORAGE_DIR", str(tmp_path / "storage"))
+    monkeypatch.setenv("APP_PASSWORD", "mot-de-passe-de-test")
     from app.config import get_settings
     get_settings.cache_clear()
     from app import worker
@@ -22,6 +23,8 @@ def client(tmp_path, monkeypatch):
     # En test, le découpage s'exécute immédiatement au lieu de passer par le worker.
     monkeypatch.setattr(worker.process_folder_task, "send", lambda fid: process_folder(fid))
     with TestClient(app) as c:
+        assert c.get("/api/folders").status_code == 401  # routes protégées
+        assert c.post("/api/auth/login", json={"password": "mot-de-passe-de-test"}).status_code == 200
         yield c
     get_settings.cache_clear()
 
@@ -42,7 +45,7 @@ def test_parcours_complet(client, tmp_path):
     assert r.json()["status"] == "uploaded"
     assert r.json()["source_meta"]["duration_s"] == pytest.approx(47, abs=0.1)
 
-    settings = {"clip_seconds": 20, "format": "9:16", "fit": "crop", "name_pattern": "{projet} #{nnn}"}
+    settings = {"mode": "exact", "clip_seconds": 20, "format": "9:16", "fit": "crop", "name_pattern": "{projet} #{nnn}"}
     plan = client.post(f"/api/folders/{fid}/preview-plan", json=settings).json()
     assert plan["count"] == 3
     assert [(s["start_ms"], s["end_ms"]) for s in plan["segments"]] == [(0, 20000), (20000, 40000), (40000, 47000)]
@@ -93,6 +96,43 @@ def test_fichier_non_video_refuse(client, tmp_path):
 def test_parametres_invalides(client):
     fid = client.post("/api/folders", json={"name": "Test"}).json()["id"]
     assert client.post(f"/api/folders/{fid}/process", json={"clip_seconds": 120}).status_code == 422
-    assert client.post(f"/api/folders/{fid}/process", json={"clip_seconds": 60}).status_code == 400  # pas de vidéo
+    assert client.post(f"/api/folders/{fid}/process", json={"mode": "exact", "clip_seconds": 60}).status_code == 400  # pas de vidéo
     assert client.post("/api/folders", json={"name": "   "}).status_code == 422
+    client.delete(f"/api/folders/{fid}")
+
+
+def test_decoupage_intelligent_complet(client, tmp_path):
+    """Vidéo de 5 min 30 avec une pause toutes les 10 s : clips de 74 à 90 s coupés dans les pauses,
+    en 1080x1920, nommés CLIP 1…N ; puis sélection des 2 meilleurs passages."""
+    src = tmp_path / "long.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=25:d=330",
+                    "-f", "lavfi", "-i", "sine=f=300:d=330,volume='if(lt(mod(t\\,10)\\,9.2)\\,1\\,0)':eval=frame",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", str(src)], check=True)
+    fid = client.post("/api/folders", json={"name": "Long"}).json()["id"]
+    client.put(f"/api/folders/{fid}/source", content=src.read_bytes(), headers={"x-filename": "long.mp4"})
+
+    plan = client.post(f"/api/folders/{fid}/preview-plan", json={}).json()
+    assert plan["estimate"] is True and plan["count"] == 4
+    assert all(74000 <= s["end_ms"] - s["start_ms"] <= 90000 for s in plan["segments"])
+
+    assert client.post(f"/api/folders/{fid}/process", json={}).status_code == 200
+    d = client.get(f"/api/folders/{fid}").json()
+    assert d["status"] == "ready", d["error"]
+    assert d["qc_report"]["passed"], d["qc_report"]
+    assert [c["name"] for c in d["clips"]] == ["CLIP 1", "CLIP 2", "CLIP 3", "CLIP 4"]
+    assert all((c["width"], c["height"]) == (1080, 1920) for c in d["clips"])
+    assert all(74000 <= c["duration_ms"] <= 90000 for c in d["clips"])
+    assert d["total_duration_ms"] == 330000  # 100 % de la vidéo
+    for c in d["clips"][1:]:  # chaque coupure tombe dans une pause (t mod 10 ∈ [9.2, 10])
+        assert 9.2 <= (c["start_ms"] / 1000) % 10 <= 10.0, c["start_ms"]
+    assert d["qc_report"]["analysis"]["cuts"] == {"silence": 3}
+    assert all(c["interest"] is not None for c in d["clips"])
+
+    # Seulement les 2 meilleurs passages
+    r = client.post(f"/api/folders/{fid}/process", json={"clip_count": 2})
+    d = client.get(f"/api/folders/{fid}").json()
+    assert d["status"] == "ready", d["error"]
+    assert [c["name"] for c in d["clips"]] == ["CLIP 1", "CLIP 2"]
+    assert d["clips"][0]["start_ms"] < d["clips"][1]["start_ms"]  # ordre chronologique
+    assert any(c["name"] == "Sélection des meilleurs passages" for c in d["qc_report"]["checks"])
     client.delete(f"/api/folders/{fid}")

@@ -19,6 +19,8 @@ def update_clip(clip_id: int, body: ClipUpdate):
             c.name = body.name.strip() or c.name
         if body.description is not None:
             c.description = body.description
+        if body.hashtags is not None:
+            c.hashtags = body.hashtags.strip()
         return clip_out(c)
 
 

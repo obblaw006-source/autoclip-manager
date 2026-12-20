@@ -128,7 +128,9 @@ def _even(x: float) -> int:
 
 def output_size(info: SourceInfo, fmt: str, resolution: int | None) -> tuple[int, int]:
     short_src = min(info.width, info.height)
-    short = min(resolution or short_src, short_src)
+    # « Maximale » : 9:16 et 1:1 plafonnés à 1080 (1080x1920 = format TikTok recommandé)
+    default = short_src if fmt == "original" else min(short_src, 1080)
+    short = min(resolution or default, short_src)
     if fmt == "original":
         scale = short / short_src
         return _even(info.width * scale), _even(info.height * scale)

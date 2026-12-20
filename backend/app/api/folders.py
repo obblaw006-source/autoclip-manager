@@ -23,6 +23,7 @@ def media_url(rel: str | None) -> str | None:
 def clip_out(c: Clip) -> ClipOut:
     return ClipOut(
         id=c.id, folder_id=c.folder_id, position=c.position, name=c.name, description=c.description,
+        hashtags=c.hashtags or "", interest=c.interest,
         origin_folder_id=c.origin_folder_id, origin_index=c.origin_index, start_ms=c.start_ms, end_ms=c.end_ms,
         duration_ms=c.duration_ms, frames=c.frames, size_bytes=c.size_bytes, width=c.width, height=c.height,
         publish_status=c.publish_status, video_url=media_url(c.file_path), thumb_url=media_url(c.thumb_path),
@@ -37,7 +38,8 @@ def summary(f: Folder) -> dict:
         error=f.error, source_type=f.source_type, source_url=f.source_url, source_filename=f.source_filename,
         clip_count=len(clips), total_duration_ms=sum(c.duration_ms for c in clips),
         published_count=sum(1 for c in clips if c.publish_status == "published"),
-        cover_url=media_url(cover), created_at=f.created_at, updated_at=f.updated_at,
+        cover_url=media_url(cover), publishing_paused=bool(f.publishing_paused),
+        created_at=f.created_at, updated_at=f.updated_at,
     )
 
 
@@ -100,6 +102,8 @@ def update_folder(folder_id: int, body: FolderUpdate):
             f.name = body.name.strip() or f.name
         if body.description is not None:
             f.description = body.description
+        if body.publishing_paused is not None:
+            f.publishing_paused = body.publishing_paused
         return detail(f)
 
 
@@ -194,10 +198,22 @@ def preview_plan(folder_id: int, body: ProcessSettings):
             raise HTTPException(400, "Importe d'abord une vidéo.")
         info = _info_from_meta(f.source_meta)
     total = total_frames_for(info.duration_s, info.fps)
-    segs = plan_segments(total, info.fps, body.clip_seconds, body.mode)
+    estimate = body.mode == "smart"
+    if estimate:
+        # Estimation sans analyse : les coupures exactes seront placées sur les silences / scènes
+        from app.video.analysis import Analysis
+        from app.video.smart import plan_smart
+        sp = plan_smart(Analysis(duration_s=info.duration_s), total, info.fps, body.min_seconds, body.clip_seconds)
+        segs, relaxed = sp.segments, sp.min_relaxed
+    else:
+        segs, relaxed = plan_segments(total, info.fps, body.clip_seconds, body.mode), False
     ms = lambda fr: round(fr * 1000 / info.fps)  # noqa: E731
+    kept = min(body.clip_count, len(segs)) if (estimate and body.clip_count) else len(segs)
     return {
-        "count": len(segs),
+        "estimate": estimate,
+        "total_segments": len(segs),
+        "min_relaxed": relaxed,
+        "count": kept,
         "output_size": ff.output_size(info, body.format, body.resolution),
         "segments": [{"index": s.index, "start_ms": ms(s.start_frame), "end_ms": ms(s.end_frame)} for s in segs],
     }
@@ -216,7 +232,7 @@ def start_processing(folder_id: int, body: ProcessSettings):
             raise HTTPException(409, "Le découpage est déjà en cours.")
         if not f.source_path:
             raise HTTPException(400, "Importe d'abord une vidéo.")
-        if any(c.publish_status in ("scheduled", "publishing", "submitted", "published") for c in f.clips):
+        if any(c.publish_status in ("scheduled", "publishing", "processing", "published", "inbox") for c in f.clips):
             raise HTTPException(409, "Des clips de ce dossier sont programmés ou publiés : redécoupage impossible.")
         if body.resolution and body.resolution not in ff.available_resolutions(_info_from_meta(f.source_meta)):
             raise HTTPException(400, "Résolution non disponible pour cette vidéo.")

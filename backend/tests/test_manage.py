@@ -14,7 +14,7 @@ def make_folder(client, tmp_path, name, seconds, clip_s):
     src = make_video(tmp_path / f"{fid}.mp4", seconds)
     assert client.put(f"/api/folders/{fid}/source", content=src.read_bytes(),
                       headers={"x-filename": "v.mp4"}).status_code == 200
-    assert client.post(f"/api/folders/{fid}/process", json={"clip_seconds": clip_s}).status_code == 200
+    assert client.post(f"/api/folders/{fid}/process", json={"mode": "exact", "clip_seconds": clip_s, "format": "original", "name_pattern": "{projet} - Partie {n}"}).status_code == 200
     d = client.get(f"/api/folders/{fid}").json()
     assert d["status"] == "ready", d["error"]
     return d
