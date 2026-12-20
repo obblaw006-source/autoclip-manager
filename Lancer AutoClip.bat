@@ -48,7 +48,7 @@ if errorlevel 1 (
 echo Attente du demarrage du site...
 set /a tries=0
 :wait_site
-curl.exe -s -o nul http://localhost:8000/api/health
+curl.exe -s -o nul http://localhost:5180/api/health
 if not errorlevel 1 goto open_site
 set /a tries+=1
 if %tries% geq 60 goto open_site
@@ -56,8 +56,8 @@ timeout /t 2 /nobreak >nul
 goto wait_site
 
 :open_site
-start "" http://localhost:5173
+start "" http://localhost:5180
 echo.
-echo AutoClip Manager est lance : http://localhost:5173
+echo AutoClip Manager est lance : http://localhost:5180
 echo Tu peux fermer cette fenetre. Pour arreter l'application : "Arreter AutoClip.bat".
 timeout /t 8 >nul

@@ -36,6 +36,10 @@ copy .env.example .env
 
 ## Lancer l'application
 
+**Le plus simple** : double-clic sur **`Lancer AutoClip.bat`** dans le dossier du projet. Pour l'avoir sur le bureau : clic droit sur ce fichier → **Envoyer vers** → **Bureau (créer un raccourci)**. Pour arrêter : **`Arrêter AutoClip.bat`**.
+
+**Ou à la main**, dans PowerShell :
+
 Dans PowerShell, dans le dossier `autoclip-manager` :
 
 ```powershell
@@ -44,7 +48,7 @@ docker compose up --build
 
 La première fois, ça prend 3 à 10 minutes (téléchargements). Ensuite ouvre ton navigateur sur :
 
-**http://localhost:5173**
+**http://localhost:5180**
 
 Le tableau de bord doit afficher **« Tout fonctionne »** avec 5 coches vertes. Le bouton **« Tester une tâche en arrière-plan »** doit répondre « Le worker a exécuté la tâche de test ».
 
@@ -65,7 +69,7 @@ git pull
 docker compose up --build
 ```
 
-2. Ouvre http://localhost:5173 → **Nouveau projet**.
+2. Ouvre http://localhost:5180 → **Nouveau projet**.
 3. Donne un nom, dépose une vidéo, clique **Importer la vidéo**.
 4. Choisis la durée, le format, etc. L'encadré **Aperçu du découpage** montre la liste exacte des clips.
 5. Clique **Lancer le découpage**. Tu peux fermer la page : le travail continue en arrière-plan.
@@ -90,8 +94,8 @@ Résultat attendu : `604 passed`.
 ## Architecture
 
 ```
-frontend/   Interface React + Tailwind (http://localhost:5173)
-backend/    API FastAPI (http://localhost:8000)
+frontend/   Interface React + Tailwind (http://localhost:5180)
+backend/    API FastAPI (http://localhost:8010, réservé à l'application)
   app/main.py       démarrage de l'API + état du système
   app/api/          routes : dossiers, import, découpage, clips, YouTube
   app/video/plan.py calcul du découpage (100 % couvert, au nombre d'images près)
@@ -107,5 +111,5 @@ docker-compose.yml  lance : db (PostgreSQL), redis, backend, worker, scheduler, 
 ## Problèmes fréquents
 
 - **« docker n'est pas reconnu »** : Docker Desktop n'est pas lancé ou pas installé.
-- **« port is already allocated »** : un autre programme utilise le port 5173 ou 8000. Ferme-le, ou redémarre le PC.
+- **« port is already allocated »** : un autre programme utilise le port 5180 ou 8010. Ferme-le, ou redémarre le PC.
 - **Une coche rouge sur le tableau de bord** : lance `docker compose logs NOM` (ex. `docker compose logs worker`) et envoie-moi le résultat.
