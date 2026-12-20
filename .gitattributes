@@ -1,0 +1,5 @@
+# Fins de ligne Unix pour tout (évite les erreurs Docker sous Windows)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.mp4 binary

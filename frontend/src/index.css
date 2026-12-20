@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  /* Anthracite */
+  --color-ink-950: #0b0b0f;
+  --color-ink-900: #121218;
+  --color-ink-850: #17171f;
+  --color-ink-800: #1e1e28;
+  --color-ink-700: #2a2a37;
+  --color-ink-500: #6b6b80;
+  --color-ink-300: #a9a9bc;
+  --color-ink-100: #ececf3;
+
+  /* Violet électrique */
+  --color-volt-300: #c4b0ff;
+  --color-volt-400: #a684ff;
+  --color-volt-500: #8b5cff;
+  --color-volt-600: #7339ff;
+  --color-volt-700: #5b21e6;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-ink-950 text-ink-100 font-sans antialiased;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-rise {
+  animation: rise 0.35s ease-out both;
+}
