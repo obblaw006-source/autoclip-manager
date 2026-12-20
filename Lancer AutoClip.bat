@@ -35,6 +35,14 @@ pause
 exit /b 1
 
 :docker_ok
+REM Recupere automatiquement la derniere version depuis GitHub (si Git est installe)
+where git >nul 2>&1
+if not errorlevel 1 (
+    echo Recherche de mises a jour...
+    git pull --ff-only
+    if errorlevel 1 echo Mise a jour impossible pour le moment : lancement de la version actuelle.
+)
+
 if not exist ".env" copy ".env.example" ".env" >nul
 
 echo Lancement d'AutoClip Manager (la premiere fois, cela peut prendre plusieurs minutes)...
